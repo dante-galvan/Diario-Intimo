@@ -35,6 +35,7 @@ import com.rork.diariointimo.i18n.localeFor
 import com.rork.diariointimo.i18n.resolveLanguage
 import com.rork.diariointimo.i18n.stringsFor
 import com.rork.diariointimo.ui.ads.AdMobInitializer
+import com.rork.diariointimo.ui.ads.InterstitialAdManager
 import com.rork.diariointimo.ui.components.PenIntro
 import com.rork.diariointimo.ui.navigation.AppNavigation
 import com.rork.diariointimo.ui.screens.LockMode
@@ -50,6 +51,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AdMobInitializer.initialize(applicationContext)
+        // One observer for the interstitial's 2-minute active-use trigger.
+        InterstitialAdManager.bindLifecycle(lifecycle)
         setContent { DiaryApp() }
     }
 }
