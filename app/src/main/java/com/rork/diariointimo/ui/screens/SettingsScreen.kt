@@ -102,149 +102,152 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .verticalScroll(scroll)
                 .navigationBarsPadding()
         ) {
-            ScreenHeader(title = strings.settings, onBack = onBack)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(scroll)
+            ) {
+                ScreenHeader(title = strings.settings, onBack = onBack)
 
-            Section(title = strings.appearance) {
-                Column(verticalArrangement = Arrangement.spacedBy(DiaryDim.space2)) {
-                    AppearanceMode.entries.forEach { mode ->
-                        ChoiceRow(
-                            label = appearanceLabel(mode, strings),
-                            selected = mode == appearance,
-                            onClick = { onAppearanceChange(mode) }
-                        )
-                    }
-                }
-            }
-
-            Section(title = strings.sectionLanguage) {
-                SettingRow(
-                    label = strings.language,
-                    value = language.nativeName ?: strings.languageAuto,
-                    onClick = onOpenLanguage
-                )
-                Hint(strings.languageHint)
-            }
-
-            Section(title = strings.sectionSecurity) {
-                if (!hasPassword) {
-                    SettingRow(
-                        label = strings.passwordProtection,
-                        value = strings.passwordProtectionOff,
-                        onClick = {}
-                    )
-                    Spacer(Modifier.height(DiaryDim.space3))
-                    SealedButton(
-                        label = strings.activatePassword,
-                        onClick = onOpenActivate,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Hint(strings.activatePasswordHint)
-                } else {
-                    SettingRow(
-                        label = strings.passwordProtection,
-                        value = strings.passwordProtectionOn,
-                        onClick = {}
-                    )
-                    Spacer(Modifier.height(DiaryDim.space3))
-                    SettingRow(
-                        label = strings.changePassword,
-                        value = "· · · · ·",
-                        onClick = onOpenPassword
-                    )
-                    Hint(strings.noRecoveryWarning, italic = true)
-                    Spacer(Modifier.height(DiaryDim.space3))
-                    SettingRow(
-                        label = strings.recoverySection,
-                        value = if (recoveryQuestion != null) {
-                            strings.recoveryMethodQuestion
-                        } else {
-                            strings.recoveryMethodNone
-                        },
-                        onClick = onOpenRecovery
-                    )
-                    if (biometryAvailable) {
-                        Spacer(Modifier.height(DiaryDim.space4))
-                        ToggleRow(
-                            label = strings.biometrySetting,
-                            checked = biometryEnabled,
-                            onChecked = onBiometryChange
-                        )
-                        Hint(strings.biometryBody)
-                    }
-                    Spacer(Modifier.height(DiaryDim.space4))
-                    Text(
-                        text = strings.autoLock,
-                        style = MaterialTheme.typography.titleMedium,
-                        color = colors.ink
-                    )
-                    Spacer(Modifier.height(DiaryDim.space3))
+                Section(title = strings.appearance) {
                     Column(verticalArrangement = Arrangement.spacedBy(DiaryDim.space2)) {
-                        AutoLockDelay.entries.forEach { option ->
+                        AppearanceMode.entries.forEach { mode ->
                             ChoiceRow(
-                                label = autoLockLabel(option, strings),
-                                selected = option == autoLock,
-                                onClick = { onAutoLockChange(option) }
+                                label = appearanceLabel(mode, strings),
+                                selected = mode == appearance,
+                                onClick = { onAppearanceChange(mode) }
                             )
                         }
                     }
-                    Hint(strings.autoLockHint)
-                    Spacer(Modifier.height(DiaryDim.space3))
+                }
+
+                Section(title = strings.sectionLanguage) {
                     SettingRow(
-                        label = strings.deactivatePassword,
-                        value = "",
-                        onClick = { askDeactivate = true }
+                        label = strings.language,
+                        value = language.nativeName ?: strings.languageAuto,
+                        onClick = onOpenLanguage
+                    )
+                    Hint(strings.languageHint)
+                }
+
+                Section(title = strings.sectionSecurity) {
+                    if (!hasPassword) {
+                        SettingRow(
+                            label = strings.passwordProtection,
+                            value = strings.passwordProtectionOff,
+                            onClick = {}
+                        )
+                        Spacer(Modifier.height(DiaryDim.space3))
+                        SealedButton(
+                            label = strings.activatePassword,
+                            onClick = onOpenActivate,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Hint(strings.activatePasswordHint)
+                    } else {
+                        SettingRow(
+                            label = strings.passwordProtection,
+                            value = strings.passwordProtectionOn,
+                            onClick = {}
+                        )
+                        Spacer(Modifier.height(DiaryDim.space3))
+                        SettingRow(
+                            label = strings.changePassword,
+                            value = "· · · · ·",
+                            onClick = onOpenPassword
+                        )
+                        Hint(strings.noRecoveryWarning, italic = true)
+                        Spacer(Modifier.height(DiaryDim.space3))
+                        SettingRow(
+                            label = strings.recoverySection,
+                            value = if (recoveryQuestion != null) {
+                                strings.recoveryMethodQuestion
+                            } else {
+                                strings.recoveryMethodNone
+                            },
+                            onClick = onOpenRecovery
+                        )
+                        if (biometryAvailable) {
+                            Spacer(Modifier.height(DiaryDim.space4))
+                            ToggleRow(
+                                label = strings.biometrySetting,
+                                checked = biometryEnabled,
+                                onChecked = onBiometryChange
+                            )
+                            Hint(strings.biometryBody)
+                        }
+                        Spacer(Modifier.height(DiaryDim.space4))
+                        Text(
+                            text = strings.autoLock,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = colors.ink
+                        )
+                        Spacer(Modifier.height(DiaryDim.space3))
+                        Column(verticalArrangement = Arrangement.spacedBy(DiaryDim.space2)) {
+                            AutoLockDelay.entries.forEach { option ->
+                                ChoiceRow(
+                                    label = autoLockLabel(option, strings),
+                                    selected = option == autoLock,
+                                    onClick = { onAutoLockChange(option) }
+                                )
+                            }
+                        }
+                        Hint(strings.autoLockHint)
+                        Spacer(Modifier.height(DiaryDim.space3))
+                        SettingRow(
+                            label = strings.deactivatePassword,
+                            value = "",
+                            onClick = { askDeactivate = true }
+                        )
+                    }
+                }
+
+                Section(title = strings.sectionPrivacy) {
+                    Text(
+                        text = strings.privacyTitle,
+                        style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic),
+                        color = colors.ink
+                    )
+                    Spacer(Modifier.height(DiaryDim.space2))
+                    Text(
+                        text = strings.privacyBody,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = colors.inkFaded
                     )
                 }
-            }
 
-            Section(title = strings.sectionPrivacy) {
+                if (hasPassword) {
+                    Spacer(Modifier.height(DiaryDim.space2))
+                    SealedButton(
+                        label = strings.lockDiary,
+                        onClick = onLock,
+                        modifier = Modifier
+                            .padding(horizontal = DiaryDim.screenPad)
+                            .fillMaxWidth()
+                    )
+                }
+
+                Spacer(Modifier.height(DiaryDim.space8))
                 Text(
-                    text = strings.privacyTitle,
-                    style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic),
-                    color = colors.ink
+                    text = strings.aboutTitle,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.inkWhisper,
+                    modifier = Modifier.padding(horizontal = DiaryDim.screenPad)
                 )
                 Spacer(Modifier.height(DiaryDim.space2))
                 Text(
-                    text = strings.privacyBody,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.inkFaded
+                    text = strings.aboutBody,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkWhisper,
+                    modifier = Modifier.padding(horizontal = DiaryDim.screenPad)
                 )
+                Spacer(Modifier.height(DiaryDim.space12))
             }
-
-            if (hasPassword) {
-                Spacer(Modifier.height(DiaryDim.space2))
-                SealedButton(
-                    label = strings.lockDiary,
-                    onClick = onLock,
-                    modifier = Modifier
-                        .padding(horizontal = DiaryDim.screenPad)
-                        .fillMaxWidth()
-                )
-            }
-
-            Spacer(Modifier.height(DiaryDim.space8))
-            Text(
-                text = strings.aboutTitle,
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.inkWhisper,
-                modifier = Modifier.padding(horizontal = DiaryDim.screenPad)
-            )
-            Spacer(Modifier.height(DiaryDim.space2))
-            Text(
-                text = strings.aboutBody,
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkWhisper,
-                modifier = Modifier.padding(horizontal = DiaryDim.screenPad)
-            )
-            Spacer(Modifier.height(DiaryDim.space12))
 
             BannerAdView(
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(bottom = DiaryDim.space2)
+                modifier = Modifier.padding(bottom = DiaryDim.space2)
             )
         }
     }

@@ -85,150 +85,153 @@ fun CalendarScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
-                .verticalScroll(scroll)
                 .navigationBarsPadding()
         ) {
-            Row(
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DiaryDim.headerPad, vertical = DiaryDim.space3),
-                verticalAlignment = Alignment.CenterVertically
+                    .weight(1f)
+                    .verticalScroll(scroll)
             ) {
-                InkIconButton(
-                    icon = Icons.AutoMirrored.Outlined.ArrowBack,
-                    contentDescription = strings.back,
-                    onClick = onBack
-                )
-                Spacer(Modifier.width(DiaryDim.space3))
-                Text(
-                    text = strings.calendar,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = colors.ink
-                )
-            }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DiaryDim.headerPad, vertical = DiaryDim.space3),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InkIconButton(
+                        icon = Icons.AutoMirrored.Outlined.ArrowBack,
+                        contentDescription = strings.back,
+                        onClick = onBack
+                    )
+                    Spacer(Modifier.width(DiaryDim.space3))
+                    Text(
+                        text = strings.calendar,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = colors.ink
+                    )
+                }
 
-            Spacer(Modifier.height(DiaryDim.space3))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = DiaryDim.screenPad),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                InkIconButton(
-                    icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
-                    contentDescription = strings.previousMonth,
-                    onClick = {
-                        forward = false
-                        month = month.minusMonths(1)
-                    }
-                )
-                Text(
-                    text = DateFormats.monthYear(month, locale),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = colors.ink,
-                    textAlign = TextAlign.Center,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f).padding(horizontal = DiaryDim.space2)
-                )
-                InkIconButton(
-                    icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                    contentDescription = strings.nextMonth,
-                    onClick = {
-                        forward = true
-                        month = month.plusMonths(1)
-                    }
-                )
-            }
-
-            Spacer(Modifier.height(DiaryDim.space4))
-
-            AnimatedContent(
-                targetState = month,
-                transitionSpec = {
-                    val offset = if (forward) 1 else -1
-                    (slideInHorizontally(tween(340)) { full -> offset * full / 3 } + fadeIn(tween(280)))
-                        .togetherWith(
-                            slideOutHorizontally(tween(340)) { full -> -offset * full / 3 } +
-                                fadeOut(tween(220))
-                        )
-                },
-                label = "month"
-            ) { visibleMonth ->
-                MonthGrid(
-                    month = visibleMonth,
-                    selected = selected,
-                    today = today,
-                    marked = marked,
-                    onSelect = { selected = it }
-                )
-            }
-
-            Spacer(Modifier.height(DiaryDim.space6))
-
-            Column(modifier = Modifier.padding(horizontal = DiaryDim.screenPad)) {
-                Text(
-                    text = DateFormats.longDate(selected, locale),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = colors.inkFaded
-                )
                 Spacer(Modifier.height(DiaryDim.space3))
-                val dayEntries = state.entriesOn(selected)
-                if (dayEntries.isEmpty()) {
-                    AppearInk {
-                        Text(
-                            text = strings.noEntriesThisDay,
-                            style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic),
-                            color = colors.inkWhisper,
-                            modifier = Modifier.padding(vertical = DiaryDim.space4)
-                        )
-                    }
-                } else {
-                    dayEntries.forEachIndexed { index, entry ->
-                        AppearInk(delayMillis = index * 60) {
-                            Surface(
-                                onClick = { onOpenEntry(entry.id) },
-                                shape = RoundedCornerShape(DiaryDim.radiusPaper),
-                                color = colors.paperLight.copy(alpha = 0.9f),
-                                border = BorderStroke(DiaryDim.dividerHeight, colors.edge),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(bottom = DiaryDim.space3)
-                            ) {
-                                Column(modifier = Modifier.padding(DiaryDim.space4)) {
-                                    Text(
-                                        text = entry.title.ifBlank { strings.untitledEntry },
-                                        style = MaterialTheme.typography.titleLarge,
-                                        color = colors.ink,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Spacer(Modifier.height(DiaryDim.space1))
-                                    Text(
-                                        text = if (entry.isPrivate) {
-                                            strings.privateBadge
-                                        } else {
-                                            entry.excerpt(90)
-                                        },
-                                        style = HandCardExcerpt,
-                                        color = colors.inkSoft,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = DiaryDim.screenPad),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InkIconButton(
+                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowLeft,
+                        contentDescription = strings.previousMonth,
+                        onClick = {
+                            forward = false
+                            month = month.minusMonths(1)
+                        }
+                    )
+                    Text(
+                        text = DateFormats.monthYear(month, locale),
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = colors.ink,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).padding(horizontal = DiaryDim.space2)
+                    )
+                    InkIconButton(
+                        icon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
+                        contentDescription = strings.nextMonth,
+                        onClick = {
+                            forward = true
+                            month = month.plusMonths(1)
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(DiaryDim.space4))
+
+                AnimatedContent(
+                    targetState = month,
+                    transitionSpec = {
+                        val offset = if (forward) 1 else -1
+                        (slideInHorizontally(tween(340)) { full -> offset * full / 3 } + fadeIn(tween(280)))
+                            .togetherWith(
+                                slideOutHorizontally(tween(340)) { full -> -offset * full / 3 } +
+                                    fadeOut(tween(220))
+                            )
+                    },
+                    label = "month"
+                ) { visibleMonth ->
+                    MonthGrid(
+                        month = visibleMonth,
+                        selected = selected,
+                        today = today,
+                        marked = marked,
+                        onSelect = { selected = it }
+                    )
+                }
+
+                Spacer(Modifier.height(DiaryDim.space6))
+
+                Column(modifier = Modifier.padding(horizontal = DiaryDim.screenPad)) {
+                    Text(
+                        text = DateFormats.longDate(selected, locale),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.inkFaded
+                    )
+                    Spacer(Modifier.height(DiaryDim.space3))
+                    val dayEntries = state.entriesOn(selected)
+                    if (dayEntries.isEmpty()) {
+                        AppearInk {
+                            Text(
+                                text = strings.noEntriesThisDay,
+                                style = MaterialTheme.typography.titleLarge.copy(fontStyle = FontStyle.Italic),
+                                color = colors.inkWhisper,
+                                modifier = Modifier.padding(vertical = DiaryDim.space4)
+                            )
+                        }
+                    } else {
+                        dayEntries.forEachIndexed { index, entry ->
+                            AppearInk(delayMillis = index * 60) {
+                                Surface(
+                                    onClick = { onOpenEntry(entry.id) },
+                                    shape = RoundedCornerShape(DiaryDim.radiusPaper),
+                                    color = colors.paperLight.copy(alpha = 0.9f),
+                                    border = BorderStroke(DiaryDim.dividerHeight, colors.edge),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(bottom = DiaryDim.space3)
+                                ) {
+                                    Column(modifier = Modifier.padding(DiaryDim.space4)) {
+                                        Text(
+                                            text = entry.title.ifBlank { strings.untitledEntry },
+                                            style = MaterialTheme.typography.titleLarge,
+                                            color = colors.ink,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Spacer(Modifier.height(DiaryDim.space1))
+                                        Text(
+                                            text = if (entry.isPrivate) {
+                                                strings.privateBadge
+                                            } else {
+                                                entry.excerpt(90)
+                                            },
+                                            style = HandCardExcerpt,
+                                            color = colors.inkSoft,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
+
+                Spacer(Modifier.height(DiaryDim.space10))
             }
 
-            Spacer(Modifier.height(DiaryDim.space10))
-
             BannerAdView(
-                modifier = Modifier
-                    .navigationBarsPadding()
-                    .padding(bottom = DiaryDim.space2)
+                modifier = Modifier.padding(bottom = DiaryDim.space2)
             )
         }
     }

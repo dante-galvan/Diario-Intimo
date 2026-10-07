@@ -1,5 +1,6 @@
 package com.rork.diariointimo.ui.navigation
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,7 +15,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
@@ -57,7 +57,7 @@ fun AppNavigation(
     val diaryState by diary.uiState.collectAsStateWithLifecycle()
     val sessionState by session.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
+    val activity = LocalActivity.current
 
     LaunchedEffect(Unit) { diary.loadIfNeeded() }
 
@@ -82,14 +82,32 @@ fun AppNavigation(
                 state = diaryState,
                 hasPassword = sessionState.hasPassword,
                 onQueryChange = diary::setQuery,
-                onFilterChange = diary::setFilter,
-                onOpenEntry = { id -> navController.navigate(Routes.editor(id)) },
-                onNewEntry = {
-                    val entry = diary.createEntry()
-                    navController.navigate(Routes.editor(entry.id))
+                // Counted: switching between «all» and «favorites» opens a section.
+                // Typing in the search field is deliberately never counted.
+                onFilterChange = { filter ->
+                    InterstitialAdManager.onRelevantAction(activity) { diary.setFilter(filter) }
                 },
-                onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
-                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+                onOpenEntry = { id ->
+                    InterstitialAdManager.onRelevantAction(activity) {
+                        navController.navigate(Routes.editor(id))
+                    }
+                },
+                onNewEntry = {
+                    InterstitialAdManager.onRelevantAction(activity) {
+                        val entry = diary.createEntry()
+                        navController.navigate(Routes.editor(entry.id))
+                    }
+                },
+                onOpenCalendar = {
+                    InterstitialAdManager.onRelevantAction(activity) {
+                        navController.navigate(Routes.CALENDAR)
+                    }
+                },
+                onOpenSettings = {
+                    InterstitialAdManager.onRelevantAction(activity) {
+                        navController.navigate(Routes.SETTINGS)
+                    }
+                },
                 onLock = {
                     session.lock()
                     diary.forget()
@@ -104,7 +122,6 @@ fun AppNavigation(
         ) { backStackEntry ->
             val entryId = backStackEntry.arguments?.getString("entryId")
             val entry = diaryState.entries.firstOrNull { it.id == entryId }
-            val activity = context as? android.app.Activity
             var leaving by rememberSaveable { mutableStateOf(false) }
             if (entry == null) {
                 LaunchedEffect(Unit) {
@@ -130,19 +147,13 @@ fun AppNavigation(
                     },
                     onBack = {
                         diary.discardIfBlank(entry.id)
-                        InterstitialAdManager.incrementAction()
-                        if (activity != null) {
-                            InterstitialAdManager.maybeShow(activity) { leave() }
-                        } else {
-                            leave()
-                        }
+                        InterstitialAdManager.onRelevantAction(activity) { leave() }
                     }
                 )
             }
         }
 
         composable(Routes.CALENDAR) {
-            val activity = context as? android.app.Activity
             var calendarLeaving by rememberSaveable { mutableStateOf(false) }
             fun calendarLeave() {
                 if (calendarLeaving) return
@@ -151,20 +162,18 @@ fun AppNavigation(
             }
             CalendarScreen(
                 state = diaryState,
-                onOpenEntry = { id -> navController.navigate(Routes.editor(id)) },
-                onBack = {
-                    InterstitialAdManager.incrementAction()
-                    if (activity != null) {
-                        InterstitialAdManager.maybeShow(activity) { calendarLeave() }
-                    } else {
-                        calendarLeave()
+                onOpenEntry = { id ->
+                    InterstitialAdManager.onRelevantAction(activity) {
+                        navController.navigate(Routes.editor(id))
                     }
+                },
+                onBack = {
+                    InterstitialAdManager.onRelevantAction(activity) { calendarLeave() }
                 }
             )
         }
 
         composable(Routes.SETTINGS) {
-            val activity = context as? android.app.Activity
             var settingsLeaving by rememberSaveable { mutableStateOf(false) }
             fun settingsLeave() {
                 if (settingsLeaving) return
@@ -192,12 +201,7 @@ fun AppNavigation(
                     diary.forget()
                 },
                 onBack = {
-                    InterstitialAdManager.incrementAction()
-                    if (activity != null) {
-                        InterstitialAdManager.maybeShow(activity) { settingsLeave() }
-                    } else {
-                        settingsLeave()
-                    }
+                    InterstitialAdManager.onRelevantAction(activity) { settingsLeave() }
                 }
             )
         }

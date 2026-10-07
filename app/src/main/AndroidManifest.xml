@@ -35,10 +35,11 @@
                 android:resource="@xml/file_paths" />
         </provider>
 
-        <!-- TEST AdMob App ID — replace with production ID before publishing. -->
+        <!-- AdMob App ID. Must match AdMobConfig.APP_ID (single source of truth
+             for the Ad Unit IDs lives in AdMobConfig). -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
-            android:value="ca-app-pub-3940256099942544~3347511713" />
+            android:value="ca-app-pub-5164274166340440~9415513447" />
     </application>
 
 </manifest>

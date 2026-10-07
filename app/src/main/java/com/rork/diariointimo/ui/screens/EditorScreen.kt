@@ -561,9 +561,7 @@ fun EditorScreen(
                 }
                 Spacer(Modifier.height(DiaryDim.space3))
                 BannerAdView(
-                    modifier = Modifier
-                        .navigationBarsPadding()
-                        .padding(bottom = DiaryDim.space2)
+                    modifier = Modifier.padding(bottom = DiaryDim.space2)
                 )
                 Spacer(Modifier.height(DiaryDim.space12))
             }
