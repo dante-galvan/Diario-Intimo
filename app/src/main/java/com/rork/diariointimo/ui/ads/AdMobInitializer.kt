@@ -16,6 +16,10 @@ object AdMobInitializer {
         private set
 
     fun initialize(context: Context) {
+        if (!AdMobConfig.ADS_ENABLED) {
+            Log.d(TAG, "Ads disabled, skipping initialization")
+            return
+        }
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 MobileAds.initialize(

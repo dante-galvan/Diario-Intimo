@@ -30,6 +30,10 @@ object InterstitialAdManager {
     }
 
     fun maybeShow(activity: Activity, onDismissedOrUnavailable: () -> Unit) {
+        if (!AdMobConfig.ADS_ENABLED) {
+            onDismissedOrUnavailable()
+            return
+        }
         if (actionCount < MIN_ACTIONS_BETWEEN_ADS) {
             onDismissedOrUnavailable()
             return

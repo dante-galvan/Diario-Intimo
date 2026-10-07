@@ -35,6 +35,8 @@ fun BannerAdView(
     val coroutineScope = rememberCoroutineScope()
     val isPreview = LocalInspectionMode.current
 
+    if (!AdMobConfig.ADS_ENABLED) return
+
     LaunchedEffect(adUnitId) {
         if (isPreview) return@LaunchedEffect
         // Wait for SDK init with backoff (max ~5s)

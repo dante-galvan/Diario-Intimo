@@ -5,6 +5,8 @@ package com.rork.diariointimo.ui.ads
  * with real AdMob values before publishing.
  */
 object AdMobConfig {
+    const val ADS_ENABLED = false
+
     // TODO: flip to true and replace IDs before production release.
     private const val IS_PRODUCTION = false
 
