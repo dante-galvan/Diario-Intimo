@@ -9,6 +9,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -120,6 +121,11 @@ fun AppNavigation(
             enterTransition = { fadeIn(tween(360)) + scaleIn(tween(420), initialScale = 0.96f) },
             popExitTransition = { fadeOut(tween(260)) + scaleOut(tween(320), targetScale = 0.97f) }
         ) { backStackEntry ->
+            // The second interstitial trigger: 3 minutes spent in the editor.
+            DisposableEffect(Unit) {
+                InterstitialAdManager.setEditorActive(true)
+                onDispose { InterstitialAdManager.setEditorActive(false) }
+            }
             val entryId = backStackEntry.arguments?.getString("entryId")
             val entry = diaryState.entries.firstOrNull { it.id == entryId }
             var leaving by rememberSaveable { mutableStateOf(false) }

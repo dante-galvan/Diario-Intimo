@@ -22,7 +22,7 @@ data class SessionUiState(
     val isUnlocked: Boolean = false,
     val language: AppLanguage = AppLanguage.EN,
     val appearance: AppearanceMode = AppearanceMode.LIGHT,
-    val autoLock: AutoLockDelay = AutoLockDelay.ONE,
+    val autoLock: AutoLockDelay = AutoLockDelay.NEVER,
     val biometryEnabled: Boolean = false,
     val biometryAvailable: Boolean = false,
     val failedAttempts: Int = 0,

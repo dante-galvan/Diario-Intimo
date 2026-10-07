@@ -3,10 +3,9 @@ package com.rork.diariointimo.ui.ads
 import android.app.Activity
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.LifecycleOwner
 import com.google.android.libraries.ads.mobile.sdk.common.AdRequest
 import com.google.android.libraries.ads.mobile.sdk.common.FullScreenContentError
 import com.google.android.libraries.ads.mobile.sdk.common.LoadAdError
@@ -15,92 +14,137 @@ import com.google.android.libraries.ads.mobile.sdk.common.PreloadConfiguration
 import com.google.android.libraries.ads.mobile.sdk.common.ResponseInfo
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdEventCallback
 import com.google.android.libraries.ads.mobile.sdk.interstitial.InterstitialAdPreloader
+import java.lang.ref.WeakReference
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 /**
- * Single, centralized owner of the interstitial lifecycle:
- * precarga (GMA Next-Gen `InterstitialAdPreloader`), both triggers and the
- * showing rules.
+ * Single, centralized owner of the interstitial lifecycle: precarga (GMA
+ * Next-Gen `InterstitialAdPreloader`), both independent triggers and the
+ * showing rules. There is no second ad system anywhere in the app.
  *
  * Two independent triggers feed the same, single attempt path:
  *
  * ```
- * 1. every 3 relevant actions   → action 1 nothing, action 2 nothing,
- *                                 action 3 try to show (counter resets)
- * 2. every 2 minutes of active (foreground) use → try to show (cycle resets)
+ * 1. 3 relevant actions   → action 1 nothing, action 2 nothing,
+ *                           action 3 try to show
+ * 2. 3 minutes in the editor (foreground use of the editor) → try to show
  * ```
  *
- * Whichever fires first enables an attempt; if both are met at the same time
- * only one interstitial is ever requested (one attempt path plus the
- * `showing` guard and the 30 s cooldown). After a successful show both the
- * counter and the 2-minute cycle restart from zero.
+ * Rules that keep both triggers honest:
  *
- * Attempts only happen on natural transitions: [onRelevantAction] is the sole
- * entry point, and it never shows while the keyboard is open (the user is
- * writing) or while the activity is going away. Locking, passwords, recovery,
- * biometrics, typing and ad interaction itself are never counted.
+ * - A requirement is only consumed when an interstitial is really shown.
+ *   No preloaded ad, cooldown, or another ad already on screen leaves the
+ *   requirement armed, so the next action/tick simply tries again.
+ * - Only one fullscreen ad can exist at a time ([showingToken]) and two
+ *   shows are never closer than [MIN_INTERVAL_BETWEEN_ADS_MS].
+ * - The editor requirement is measured with one single ticker coroutine and
+ *   monotonic timestamps; there is never more than one timer running.
+ * - An interstitial may interrupt the writing: the attempt path deliberately
+ *   has no keyboard/IME guard, so an ad can appear while the user is in the
+ *   editor. When it is dismissed the editor stays exactly where it was.
+ *
+ * Locking, passwords, recovery, biometrics, typing, ad interaction itself and
+ * the lock screen are never counted as relevant actions.
  */
 object InterstitialAdManager {
     private const val TAG = "AdMob"
 
-    /** Relevant actions required before an interstitial is attempted. */
+    /** Relevant actions required before the action trigger is met. */
     private const val ACTIONS_PER_INTERSTITIAL = 3
 
-    /** Foreground (active) use required before the time trigger fires. */
-    private const val ACTIVE_USE_TRIGGER_MS = 2 * 60 * 1000L
+    /** Foreground time inside the editor required before the second trigger. */
+    private const val EDITOR_TRIGGER_MS = 3 * 60 * 1000L
 
-    /** Never place one interstitial immediately after another. */
-    private const val MIN_INTERVAL_BETWEEN_ADS_MS = 30_000L
+    /** How often the editor trigger re-checks while the requirement stays met. */
+    private const val EDITOR_RETRY_MS = 30_000L
+
+    /**
+     * Never place one interstitial right after another. Measured from the
+     * moment the previous interstitial was actually shown, and combined with
+     * the requirement of 3 brand-new relevant actions (or a fresh 3-minute
+     * editor cycle), it keeps the fullscreen ads well spaced in practice.
+     */
+    private const val MIN_INTERVAL_BETWEEN_ADS_MS = 5_000L
 
     /** Google recommends a preload buffer of two interstitials. */
     private const val PRELOAD_BUFFER_SIZE = 2
 
     /**
-     * Guards every piece of trigger state (action counter, active-use
-     * timestamps and the bound lifecycle). One reentrant lock keeps the two
-     * triggers coherent and makes it impossible for them to interleave.
+     * Guards every piece of trigger state (action counter, editor timestamps,
+     * bound lifecycle). One reentrant lock keeps both triggers coherent and
+     * makes it impossible for them to interleave.
      */
     private val stateLock = Any()
 
     private var actionCount = 0
 
-    /** Foreground milliseconds accumulated in the current 2-minute cycle. */
-    private var activeUseMs = 0L
+    /** Editor milliseconds accumulated in the current 3-minute cycle. */
+    private var editorActiveMs = 0L
 
-    /** `elapsedRealtime()` of the last resume, or 0 while not resumed. */
-    private var resumedAtMs = 0L
+    /** `elapsedRealtime()` of the moment the editor window opened, or 0. */
+    private var editorWindowStart = 0L
+
+    private var editorActive = false
+
+    @Volatile
     private var appResumed = false
+
     private var boundLifecycle: Lifecycle? = null
 
-    /** Guarantees two intersticiales can never be on screen at the same time. */
-    private val showing = AtomicBoolean(false)
+    /** The activity the ticker may show on; never leaked past its destroy. */
+    private var hostActivity: WeakReference<Activity>? = null
+
+    /**
+     * Guarantees two intersticiales can never be on screen at the same time.
+     * Holds the token of the attempt that currently owns the fullscreen slot
+     * and only that token may release it, so a late callback from a previous
+     * ad can never unlock a newer one.
+     */
+    private val showingToken = AtomicReference<Any?>(null)
+
     private val preloadStarted = AtomicBoolean(false)
 
+    /** Anchor of the minimum interval between two intersticiales. */
     @Volatile
     private var lastShownAt = 0L
 
     /**
-     * The one and only observer that measures active use. There is deliberately
-     * no ticker, coroutine or repeating timer: elapsed time is derived from
-     * monotonic timestamps whenever it is needed, so returning from the
-     * background can never create duplicate timers.
+     * The one and only ticker of the 3-minute editor trigger. Started and
+     * stopped with the editor, so returning from the background or rotating
+     * the device can never create a duplicate timer.
+     */
+    private val tickerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var editorTickerJob: Job? = null
+
+    /**
+     * The single observer that measures time inside the editor: it only opens
+     * and closes the accumulation window, never starts its own timer.
      */
     private val lifecycleObserver = LifecycleEventObserver { source, event ->
         when (event) {
             Lifecycle.Event.ON_RESUME -> synchronized(stateLock) {
                 appResumed = true
-                resumedAtMs = SystemClock.elapsedRealtime()
-                Log.d(TAG, "Active-use timer resumed")
+                if (editorActive && editorWindowStart == 0L) {
+                    editorWindowStart = SystemClock.elapsedRealtime()
+                }
             }
 
             Lifecycle.Event.ON_PAUSE -> synchronized(stateLock) {
-                accumulateLocked()
+                accumulateEditorLocked()
                 appResumed = false
-                Log.d(TAG, "Active-use timer paused at ${activeUseMs}ms")
+                Log.d(TAG, "Editor time paused at ${editorActiveMs}ms")
             }
 
             Lifecycle.Event.ON_DESTROY -> synchronized(stateLock) {
-                accumulateLocked()
+                accumulateEditorLocked()
                 appResumed = false
                 if (boundLifecycle === source.lifecycle) boundLifecycle = null
             }
@@ -110,23 +154,51 @@ object InterstitialAdManager {
     }
 
     /**
-     * Binds the single lifecycle observer used by the 2-minute trigger.
-     * Idempotent for the same lifecycle and self-healing across activity
-     * recreations: a new lifecycle simply replaces the previous one while the
-     * time already accumulated in the current cycle is preserved.
+     * Binds the host activity (the ticker's target) and the single lifecycle
+     * observer that measures the editor cycle. Idempotent for the same
+     * lifecycle and self-healing across activity recreations: a new activity
+     * simply replaces the previous one while the time already accumulated in
+     * the current cycle is preserved.
      */
-    fun bindLifecycle(lifecycle: Lifecycle) {
+    fun bindActivity(activity: Activity) {
         if (!AdMobConfig.ADS_ENABLED) return
+        hostActivity = WeakReference(activity)
+        val lifecycle = (activity as? LifecycleOwner)?.lifecycle ?: return
         synchronized(stateLock) {
             if (boundLifecycle === lifecycle) return
-            accumulateLocked()
+            accumulateEditorLocked()
             appResumed = false
-            boundLifecycle?.let { old -> old.removeObserver(lifecycleObserver) }
+            boundLifecycle?.removeObserver(lifecycleObserver)
             boundLifecycle = lifecycle
             // LifecycleRegistry replays the events needed to reach the current
             // state, so an already resumed activity restarts the clock itself.
             lifecycle.addObserver(lifecycleObserver)
         }
+    }
+
+    /**
+     * Opens or closes the 3-minute editor window. Called exactly once by the
+     * navigation graph when the editor enters and leaves the composition, so
+     * the manager never needs to know how the screens are built. Idempotent.
+     */
+    fun setEditorActive(active: Boolean) {
+        if (!AdMobConfig.ADS_ENABLED) return
+        var startTicker = false
+        synchronized(stateLock) {
+            if (editorActive == active) return
+            editorActive = active
+            if (active) {
+                if (appResumed && editorWindowStart == 0L) {
+                    editorWindowStart = SystemClock.elapsedRealtime()
+                }
+                startTicker = true
+                Log.d(TAG, "Editor cycle opened at ${editorActiveMs}ms")
+            } else {
+                accumulateEditorLocked()
+                Log.d(TAG, "Editor cycle closed at ${editorActiveMs}ms")
+            }
+        }
+        if (startTicker) startEditorTicker() else stopEditorTicker()
     }
 
     /** Starts the official GMA Next-Gen preloading. Call it once, after init. */
@@ -148,56 +220,52 @@ object InterstitialAdManager {
 
     /**
      * Registers one relevant user action taken on a natural transition and,
-     * when either trigger is met, tries to show a preloaded interstitial.
+     * once the action trigger is met, tries to show a preloaded interstitial.
      *
-     * [onContinue] is invoked exactly once and always: immediately when
-     * neither trigger fired, when the keyboard is open (the user is writing),
-     * when no ad is ready, or once the interstitial has been dismissed or has
-     * failed to show. No action is ever blocked waiting for an ad to load.
+     * [onContinue] is invoked exactly once and always: immediately when the
+     * counter has not reached three yet, and otherwise as soon as the attempt
+     * is settled (no ad, cooldown, another ad on screen, dismissed or failed).
+     * No action is ever blocked waiting for an ad to load.
      *
-     * When the keyboard is visible nothing is counted or consumed, so a
-     * pending interstitial survives and is evaluated on the next safe
-     * transition instead of interrupting a note.
+     * The counter is incremented here but only reset by a real show: an
+     * attempt that cannot happen keeps the requirement armed.
      */
     fun onRelevantAction(activity: Activity?, onContinue: () -> Unit) {
         if (!AdMobConfig.ADS_ENABLED || activity == null) {
             onContinue()
             return
         }
-        if (activity.isFinishing || activity.isDestroyed) {
-            // Never attach a fullscreen ad to a screen that is going away.
-            onContinue()
-            return
-        }
-        if (isKeyboardVisible(activity)) {
-            // The diary is being written: keep both triggers pending and let
-            // the user finish the note without an ad on top of the keyboard.
-            Log.d(TAG, "Keyboard open, deferring the interstitial")
-            onContinue()
-            return
-        }
-
         val actionTriggered = synchronized(stateLock) {
             actionCount += 1
-            if (actionCount >= ACTIONS_PER_INTERSTITIAL) {
-                actionCount = 0
-                true
-            } else {
-                false
-            }
+            actionCount >= ACTIONS_PER_INTERSTITIAL
         }
-        val timeTriggered = consumeTimeTrigger()
-        if (!actionTriggered && !timeTriggered) {
+        if (!actionTriggered) {
             onContinue()
             return
         }
-        Log.d(TAG, "Interstitial trigger: actions=$actionTriggered time=$timeTriggered")
-        if (showing.get()) {
-            onContinue()
+        Log.d(TAG, "Action trigger met ($actionCount relevant actions)")
+        showIfPossible(activity, onContinue)
+    }
+
+    /**
+     * The only place that ever shows an interstitial. Both triggers converge
+     * here, so the guards (already on screen, minimum interval, ad ready) are
+     * evaluated exactly once per attempt and can never be bypassed.
+     */
+    private fun showIfPossible(activity: Activity?, onSettled: () -> Unit) {
+        if (activity == null || activity.isFinishing || activity.isDestroyed) {
+            // Never attach a fullscreen ad to a screen that is going away.
+            onSettled()
+            return
+        }
+        if (showingToken.get() != null) {
+            // A fullscreen ad is already up: never stack a second one.
+            onSettled()
             return
         }
         if (SystemClock.elapsedRealtime() - lastShownAt < MIN_INTERVAL_BETWEEN_ADS_MS) {
-            onContinue()
+            Log.d(TAG, "Minimum interval between intersticiales not reached yet")
+            onSettled()
             return
         }
 
@@ -208,45 +276,47 @@ object InterstitialAdManager {
             null
         }
         if (ad == null) {
-            // The triggers were already consumed, so a missing ad can never
-            // turn into a retry loop: the next attempt needs 3 actions or
-            // another 2 minutes of active use.
-            Log.d(TAG, "Interstitial not available, continuing without it")
-            onContinue()
+            // Nothing was consumed: both requirements stay armed, so the next
+            // action or editor tick simply tries to poll again.
+            Log.d(TAG, "No preloaded interstitial yet, requirement kept armed")
+            onSettled()
             return
         }
-        if (!showing.compareAndSet(false, true)) {
-            onContinue()
+
+        val token = Any()
+        if (!showingToken.compareAndSet(null, token)) {
+            onSettled()
             return
         }
 
         val delivered = AtomicBoolean(false)
-        fun release() {
-            showing.set(false)
-            lastShownAt = SystemClock.elapsedRealtime()
-            // The interstitial was used: restart the counter and the cycle so
-            // the next one needs 3 new actions or another 2 minutes.
-            resetTriggers()
+        fun settle(shown: Boolean) {
+            // Releases the fullscreen slot only if this attempt still owns it.
+            showingToken.compareAndSet(token, null)
+            // Only a real show consumes the triggers; a failed show keeps them
+            // armed so the user never pays for an interstitial he never saw.
+            if (shown) resetTriggers()
             if (delivered.compareAndSet(false, true)) {
                 // GMA Next-Gen delivers ad callbacks on a background thread:
                 // the pending navigation must hop back to the UI thread.
-                activity.runOnUiThread { onContinue() }
+                activity.runOnUiThread { onSettled() }
             }
         }
 
         ad.adEventCallback = object : InterstitialAdEventCallback {
             override fun onAdShowedFullScreenContent() {
+                lastShownAt = SystemClock.elapsedRealtime()
                 Log.d(TAG, "Interstitial shown")
             }
 
             override fun onAdDismissedFullScreenContent() {
                 Log.d(TAG, "Interstitial dismissed")
-                release()
+                settle(shown = true)
             }
 
             override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
                 Log.w(TAG, "Interstitial failed to show: ${fullScreenContentError.message}")
-                release()
+                settle(shown = false)
             }
 
             override fun onAdImpression() {
@@ -262,50 +332,64 @@ object InterstitialAdManager {
             ad.show(activity)
         } catch (t: Throwable) {
             Log.e(TAG, "Interstitial show() failed", t)
-            release()
+            settle(shown = false)
         }
     }
 
-    /** Consumes the 2-minute trigger if the cycle is complete. */
-    private fun consumeTimeTrigger(): Boolean {
-        synchronized(stateLock) {
-            val now = SystemClock.elapsedRealtime()
-            val windowMs = if (resumedAtMs > 0L) (now - resumedAtMs).coerceAtLeast(0L) else 0L
-            if (activeUseMs + windowMs < ACTIVE_USE_TRIGGER_MS) return false
-            resetCycleLocked()
-            return true
+    /**
+     * The one and only ticker: sleeps exactly until the 3 minutes are reached,
+     * re-checks the elapsed time after every wake-up (so a show that reset the
+     * cycle re-arms it) and retries every [EDITOR_RETRY_MS] while the
+     * requirement is met but the moment is not showable.
+     */
+    private fun startEditorTicker() {
+        if (editorTickerJob?.isActive == true) return
+        editorTickerJob = tickerScope.launch {
+            while (isActive) {
+                val remaining = EDITOR_TRIGGER_MS - editorElapsedMs()
+                if (remaining > 0L) {
+                    delay(remaining)
+                    continue
+                }
+                val activity = hostActivity?.get()
+                if (activity == null || !appResumed || activity.isFinishing || activity.isDestroyed) {
+                    Log.d(TAG, "Editor time reached, waiting for a showable activity")
+                    delay(EDITOR_RETRY_MS)
+                    continue
+                }
+                Log.d(TAG, "3 minutes in the editor: attempting the interstitial")
+                showIfPossible(activity) { }
+                delay(EDITOR_RETRY_MS)
+            }
         }
     }
 
-    /** Restarts both triggers: a fresh counter and a fresh 2-minute cycle. */
+    private fun stopEditorTicker() {
+        editorTickerJob?.cancel()
+        editorTickerJob = null
+    }
+
+    /** Restarts both triggers: a fresh counter and a fresh 3-minute cycle. */
     private fun resetTriggers() {
         synchronized(stateLock) {
             actionCount = 0
-            resetCycleLocked()
+            editorActiveMs = 0L
+            editorWindowStart = if (editorActive && appResumed) SystemClock.elapsedRealtime() else 0L
+            Log.d(TAG, "Triggers reset after a shown interstitial")
         }
     }
 
-    private fun resetCycleLocked() {
-        activeUseMs = 0L
-        resumedAtMs = if (appResumed) SystemClock.elapsedRealtime() else 0L
+    private fun editorElapsedMs(): Long = synchronized(stateLock) {
+        val start = editorWindowStart
+        val window = if (start > 0L) (SystemClock.elapsedRealtime() - start).coerceAtLeast(0L) else 0L
+        editorActiveMs + window
     }
 
-    private fun accumulateLocked() {
-        val windowStart = resumedAtMs
-        resumedAtMs = 0L
+    private fun accumulateEditorLocked() {
+        val windowStart = editorWindowStart
+        editorWindowStart = 0L
         if (windowStart <= 0L) return
-        activeUseMs += (SystemClock.elapsedRealtime() - windowStart).coerceAtLeast(0L)
-    }
-
-    /** True only while the keyboard of an editing surface is on screen. */
-    private fun isKeyboardVisible(activity: Activity): Boolean = try {
-        val decorView = activity.window.decorView
-        ViewCompat.getRootWindowInsets(decorView)
-            ?.isVisible(WindowInsetsCompat.Type.ime()) == true
-    } catch (t: Throwable) {
-        // Never let an insets problem block the diary's navigation.
-        Log.w(TAG, "Could not read the keyboard insets", t)
-        false
+        editorActiveMs += (SystemClock.elapsedRealtime() - windowStart).coerceAtLeast(0L)
     }
 
     private val preloadCallback = object : PreloadCallback {

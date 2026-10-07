@@ -51,8 +51,8 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         AdMobInitializer.initialize(applicationContext)
-        // One observer for the interstitial's 2-minute active-use trigger.
-        InterstitialAdManager.bindLifecycle(lifecycle)
+        // Host for the interstitial's 3-minute editor trigger (single ticker).
+        InterstitialAdManager.bindActivity(this)
         setContent { DiaryApp() }
     }
 }

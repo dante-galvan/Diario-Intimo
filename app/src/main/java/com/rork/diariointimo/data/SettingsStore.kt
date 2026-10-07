@@ -14,8 +14,9 @@ enum class AutoLockDelay(val minutes: Int) {
     val millis: Long get() = if (minutes <= 0) 0L else minutes * 60_000L
 
     companion object {
+        /** Unknown/missing values fall back to the same default used when reading. */
         fun fromMinutes(value: Int): AutoLockDelay =
-            entries.firstOrNull { it.minutes == value } ?: ONE
+            entries.firstOrNull { it.minutes == value } ?: NEVER
     }
 }
 
@@ -42,7 +43,7 @@ class SettingsStore(context: Context) {
         set(value) = prefs.edit().putString(KEY_APPEARANCE, value.name).apply()
 
     var autoLock: AutoLockDelay
-        get() = AutoLockDelay.fromMinutes(prefs.getInt(KEY_AUTO_LOCK, AutoLockDelay.ONE.minutes))
+        get() = AutoLockDelay.fromMinutes(prefs.getInt(KEY_AUTO_LOCK, AutoLockDelay.NEVER.minutes))
         set(value) = prefs.edit().putInt(KEY_AUTO_LOCK, value.minutes).apply()
 
     /** Whether the diary may be opened with device biometrics. Entry-only: the password always works. */
