@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.rork.diariointimo"
+    namespace = "com.secretdiarywithlock.app"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.rork.diariointimo"
+        applicationId = "com.secretdiarywithlock.app"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

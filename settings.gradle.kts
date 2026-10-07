@@ -18,5 +18,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Diario Íntimo"
+rootProject.name = "Secret Diary with Lock"
 include(":app")
