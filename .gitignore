@@ -20,6 +20,9 @@ local.properties
 *.dex
 *.class
 *.log
+*.jks
+*.keystore
+keystore.properties
 
 # IDE
 .idea/
