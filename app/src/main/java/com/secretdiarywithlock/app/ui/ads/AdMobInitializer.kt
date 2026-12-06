@@ -3,6 +3,7 @@ package com.secretdiarywithlock.app.ui.ads
 import android.content.Context
 import android.util.Log
 import com.google.android.libraries.ads.mobile.sdk.MobileAds
+import com.google.android.libraries.ads.mobile.sdk.common.RequestConfiguration
 import com.google.android.libraries.ads.mobile.sdk.initialization.InitializationConfig
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
@@ -55,9 +56,19 @@ object AdMobInitializer {
     }
 
     /**
-     * Initializes the SDK once, on a background thread, then starts
-     * preloading the interstitial. Safe to call more than once: every call
-     * after the first is ignored.
+     * Initializes the SDK once, on a background thread.
+     *
+     * Device IDs are NOT ad unit IDs. [RequestConfiguration.setTestDeviceIds]
+     * takes the hashed device identifiers that the SDK prints in Logcat the
+     * first time an ad is requested on a physical device:
+     *
+     * ```
+     * Use RequestConfiguration.Builder().setTestDeviceIds(Arrays.asList("..."))
+     * ```
+     *
+     * The list is intentionally empty: debug builds already request Google's
+     * sample ad units, so registering QA devices is optional and can be done
+     * later without touching production identifiers.
      */
     fun initialize(context: Context) {
         if (!AdMobConfig.ADS_ENABLED) {
@@ -70,14 +81,19 @@ object AdMobInitializer {
         val appContext = context.applicationContext
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
+                // Must run before initialize()/first request. Declared in code
+                // (not only via manifest) so the policy is explicit.
+                MobileAds.setRequestConfiguration(
+                    RequestConfiguration.Builder()
+                        .setTestDeviceIds(emptyList())
+                        .build()
+                )
                 MobileAds.initialize(
                     appContext,
-                    InitializationConfig.Builder(AdMobConfig.APP_ID).build()
+                    InitializationConfig.Builder(AdMobConfig.appId).build()
                 ) {
                     Log.d(TAG, "GMA Next-Gen SDK adapters initialized")
                 }
-                // The SDK is ready: keep the next interstitial warm.
-                InterstitialAdManager.startPreloading()
                 state.value = InitState.READY
                 Log.d(TAG, "GMA Next-Gen SDK initialization complete")
             } catch (t: Throwable) {

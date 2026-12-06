@@ -123,7 +123,6 @@ import com.secretdiarywithlock.app.ui.components.PaperBackground
 import com.secretdiarywithlock.app.ui.components.PaperChip
 import com.secretdiarywithlock.app.ui.components.SealedButton
 import com.secretdiarywithlock.app.ui.components.drawRuledLines
-import com.secretdiarywithlock.app.ui.ads.BannerAdView
 import com.secretdiarywithlock.app.ui.theme.DiaryColors
 import com.secretdiarywithlock.app.ui.theme.DiaryDim
 import com.secretdiarywithlock.app.ui.theme.HandSheetBody
@@ -559,10 +558,8 @@ fun EditorScreen(
                         onClick = { pendingExportShare = false }
                     )
                 }
-                Spacer(Modifier.height(DiaryDim.space3))
-                BannerAdView(
-                    modifier = Modifier.padding(bottom = DiaryDim.space2)
-                )
+                // No banner here: the editor is a private writing surface and
+                // the keyboard/final controls must never be covered by an ad.
                 Spacer(Modifier.height(DiaryDim.space12))
             }
         }

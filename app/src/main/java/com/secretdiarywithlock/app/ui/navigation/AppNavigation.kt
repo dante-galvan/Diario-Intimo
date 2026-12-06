@@ -1,6 +1,5 @@
 package com.secretdiarywithlock.app.ui.navigation
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,7 +8,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +15,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -30,6 +27,7 @@ import com.secretdiarywithlock.app.ui.screens.HomeScreen
 import com.secretdiarywithlock.app.ui.screens.LanguageScreen
 import com.secretdiarywithlock.app.ui.screens.RecoveryScreen
 import com.secretdiarywithlock.app.ui.screens.SettingsScreen
+import com.secretdiarywithlock.app.ui.ads.AdMobInitializer
 import com.secretdiarywithlock.app.ui.ads.InterstitialAdManager
 import com.secretdiarywithlock.app.ui.vm.DiaryViewModel
 import com.secretdiarywithlock.app.ui.vm.SessionViewModel
@@ -58,9 +56,17 @@ fun AppNavigation(
     val diaryState by diary.uiState.collectAsStateWithLifecycle()
     val sessionState by session.uiState.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
-    val activity = LocalActivity.current
 
     LaunchedEffect(Unit) { diary.loadIfNeeded() }
+
+    // Neutral preload moment: the unlocked graph (Home) is on screen, the user
+    // is not unlocking, writing or exporting. The manager only loads in the
+    // background; it never shows anything here, and a failure is silent.
+    LaunchedEffect(Unit) {
+        if (AdMobInitializer.awaitInitialized()) {
+            InterstitialAdManager.startPreloading()
+        }
+    }
 
     NavHost(
         navController = navController,
@@ -83,32 +89,14 @@ fun AppNavigation(
                 state = diaryState,
                 hasPassword = sessionState.hasPassword,
                 onQueryChange = diary::setQuery,
-                // Counted: switching between «all» and «favorites» opens a section.
-                // Typing in the search field is deliberately never counted.
-                onFilterChange = { filter ->
-                    InterstitialAdManager.onRelevantAction(activity) { diary.setFilter(filter) }
-                },
-                onOpenEntry = { id ->
-                    InterstitialAdManager.onRelevantAction(activity) {
-                        navController.navigate(Routes.editor(id))
-                    }
-                },
+                onFilterChange = diary::setFilter,
+                onOpenEntry = { id -> navController.navigate(Routes.editor(id)) },
                 onNewEntry = {
-                    InterstitialAdManager.onRelevantAction(activity) {
-                        val entry = diary.createEntry()
-                        navController.navigate(Routes.editor(entry.id))
-                    }
+                    val entry = diary.createEntry()
+                    navController.navigate(Routes.editor(entry.id))
                 },
-                onOpenCalendar = {
-                    InterstitialAdManager.onRelevantAction(activity) {
-                        navController.navigate(Routes.CALENDAR)
-                    }
-                },
-                onOpenSettings = {
-                    InterstitialAdManager.onRelevantAction(activity) {
-                        navController.navigate(Routes.SETTINGS)
-                    }
-                },
+                onOpenCalendar = { navController.navigate(Routes.CALENDAR) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
                 onLock = {
                     session.lock()
                     diary.forget()
@@ -121,11 +109,6 @@ fun AppNavigation(
             enterTransition = { fadeIn(tween(360)) + scaleIn(tween(420), initialScale = 0.96f) },
             popExitTransition = { fadeOut(tween(260)) + scaleOut(tween(320), targetScale = 0.97f) }
         ) { backStackEntry ->
-            // The second interstitial trigger: 3 minutes spent in the editor.
-            DisposableEffect(Unit) {
-                InterstitialAdManager.setEditorActive(true)
-                onDispose { InterstitialAdManager.setEditorActive(false) }
-            }
             val entryId = backStackEntry.arguments?.getString("entryId")
             val entry = diaryState.entries.firstOrNull { it.id == entryId }
             var leaving by rememberSaveable { mutableStateOf(false) }
@@ -153,39 +136,21 @@ fun AppNavigation(
                     },
                     onBack = {
                         diary.discardIfBlank(entry.id)
-                        InterstitialAdManager.onRelevantAction(activity) { leave() }
+                        leave()
                     }
                 )
             }
         }
 
         composable(Routes.CALENDAR) {
-            var calendarLeaving by rememberSaveable { mutableStateOf(false) }
-            fun calendarLeave() {
-                if (calendarLeaving) return
-                calendarLeaving = true
-                navController.popBackStack()
-            }
             CalendarScreen(
                 state = diaryState,
-                onOpenEntry = { id ->
-                    InterstitialAdManager.onRelevantAction(activity) {
-                        navController.navigate(Routes.editor(id))
-                    }
-                },
-                onBack = {
-                    InterstitialAdManager.onRelevantAction(activity) { calendarLeave() }
-                }
+                onOpenEntry = { id -> navController.navigate(Routes.editor(id)) },
+                onBack = { navController.popBackStack() }
             )
         }
 
         composable(Routes.SETTINGS) {
-            var settingsLeaving by rememberSaveable { mutableStateOf(false) }
-            fun settingsLeave() {
-                if (settingsLeaving) return
-                settingsLeaving = true
-                navController.popBackStack()
-            }
             SettingsScreen(
                 language = sessionState.language,
                 appearance = sessionState.appearance,
@@ -206,9 +171,7 @@ fun AppNavigation(
                     session.lock()
                     diary.forget()
                 },
-                onBack = {
-                    InterstitialAdManager.onRelevantAction(activity) { settingsLeave() }
-                }
+                onBack = { navController.popBackStack() }
             )
         }
 

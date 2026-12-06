@@ -24,6 +24,10 @@ android {
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
+
+        // Production AdMob App ID. Debug builds override it with Google's
+        // official sample App ID below.
+        manifestPlaceholders["admobAppId"] = "ca-app-pub-5164274166340440~9415513447"
     }
 
     signingConfigs {
@@ -36,6 +40,10 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Google's official sample App ID: QA can never touch production.
+            manifestPlaceholders["admobAppId"] = "ca-app-pub-3940256099942544~3347511713"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")

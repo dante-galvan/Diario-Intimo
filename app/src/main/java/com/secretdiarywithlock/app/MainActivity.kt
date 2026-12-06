@@ -35,7 +35,6 @@ import com.secretdiarywithlock.app.i18n.localeFor
 import com.secretdiarywithlock.app.i18n.resolveLanguage
 import com.secretdiarywithlock.app.i18n.stringsFor
 import com.secretdiarywithlock.app.ui.ads.AdMobInitializer
-import com.secretdiarywithlock.app.ui.ads.InterstitialAdManager
 import com.secretdiarywithlock.app.ui.components.PenIntro
 import com.secretdiarywithlock.app.ui.navigation.AppNavigation
 import com.secretdiarywithlock.app.ui.screens.LockMode
@@ -50,9 +49,6 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        AdMobInitializer.initialize(applicationContext)
-        // Host for the interstitial's 3-minute editor trigger (single ticker).
-        InterstitialAdManager.bindActivity(this)
         setContent { DiaryApp() }
     }
 }
@@ -101,6 +97,18 @@ private fun DiaryApp() {
         if (!sessionState.hasPassword && sessionState.protectionChoice == PROTECTION_NONE && !sessionState.isUnlocked) {
             session.revealDiary()
         }
+    }
+
+    // Without a password and once the user chose «no protection», the diary
+    // counts as open without ever showing a lock.
+    val effectivelyUnlocked = sessionState.isUnlocked ||
+        (!sessionState.hasPassword && sessionState.protectionChoice == PROTECTION_NONE)
+
+    // Privacy: the ads SDK is not initialized (and no ad is requested) while
+    // the diary is locked. This keeps the lock screen and the private content
+    // out of the advertising lifecycle entirely.
+    LaunchedEffect(effectivelyUnlocked) {
+        if (effectivelyUnlocked) AdMobInitializer.initialize(context)
     }
 
     // Inactivity lock while the diary stays open.
@@ -165,10 +173,6 @@ private fun DiaryApp() {
                         onFinished = { showIntro = false }
                     )
                 } else {
-                    // Without a password and once the user chose «no protection»,
-                    // the diary counts as open without ever showing a lock.
-                    val effectivelyUnlocked = sessionState.isUnlocked ||
-                        (!sessionState.hasPassword && sessionState.protectionChoice == PROTECTION_NONE)
                     Crossfade(
                         targetState = effectivelyUnlocked,
                         animationSpec = tween(520),
